@@ -111,6 +111,7 @@ function lydex_init_schema(PDO $pdo): void
             device_id TEXT NOT NULL DEFAULT '',
             mac TEXT UNIQUE NOT NULL,
             username TEXT NOT NULL DEFAULT '',
+            password TEXT NOT NULL DEFAULT '',
             exp_date INTEGER NOT NULL DEFAULT 0,
             app_version TEXT NOT NULL DEFAULT '',
             android_ver TEXT NOT NULL DEFAULT '',
@@ -282,7 +283,15 @@ function lydex_init_schema(PDO $pdo): void
             ->execute(['q2', 'quran', 'القرآن الكريم - مشاري العفاسي', 'https://backup.qurango.net/radio/mishary_alafasi', '', 128, 2]);
     }
 
-    // Seed welcome announcement if empty
+    // ── Auto-migrate devices.password for MAC auto-restore ──
+    try {
+        $cols = $pdo->query("PRAGMA table_info(devices)")->fetchAll(PDO::FETCH_COLUMN, 1);
+        if (is_array($cols) && !in_array('password', $cols, true)) {
+            $pdo->exec("ALTER TABLE devices ADD COLUMN password TEXT NOT NULL DEFAULT ''");
+        }
+    } catch (Throwable $e) {}
+
+        // Seed welcome announcement if empty
     $countNotif = (int)$pdo->query("SELECT COUNT(*) FROM notifications")->fetchColumn();
     if ($countNotif === 0) {
         $pdo->prepare("INSERT INTO notifications (type, target_user, title, message, is_read, is_active, created_at) VALUES ('ann', '', 'أهلاً بك في سيرفر VORIX', 'تم ربط التطبيق بنجاح مع لوحة التحكم الخاصة بك.', 0, 1, ?)")

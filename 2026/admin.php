@@ -148,7 +148,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             // 1. Save Servers & UA
             if ($act === 'save_servers') {
-                $primary = trim((string)($_POST['server'] ?? ''));
+                $oldPrimary = rtrim(trim((string)lydex_get_setting('server', '')), '/');
+                $primary = rtrim(trim((string)($_POST['server'] ?? '')), '/');
                 $lines = preg_split('/\r\n|\r|\n/', (string)($_POST['servers_list'] ?? ''));
                 $list = [];
                 foreach ($lines as $ln) {
@@ -164,7 +165,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 lydex_set_setting('server', $primary);
                 lydex_set_setting('servers_json', json_encode(array_values(array_unique($list)), JSON_UNESCAPED_SLASHES));
                 lydex_set_setting('ua', trim((string)($_POST['ua'] ?? 'VLC/3.0.20 LibVLC/3.0.20')) ?: 'VLC/3.0.20 LibVLC/3.0.20');
-                $flashMsg = 'تم حفظ إعدادات السيرفرات و User-Agent بنجاح.';
+                if ($primary !== '' && $primary !== $oldPrimary) {
+                    $pdo->prepare("UPDATE devices SET pending_cid=?, pending_cmd='refresh', pending_msg='' WHERE is_blocked=0")->execute([time()]);
+                    $flashMsg = 'تم تحديث الدومين الرئيسي وإرساله تلقائياً لجميع المستخدمين دفعة واحدة.';
+                } else {
+                    $flashMsg = 'تم حفظ إعدادات السيرفرات و User-Agent بنجاح.';
+                }
             }
 
             // 2. Save Appearance, Features & Maintenance
@@ -229,7 +235,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $pdo->prepare("UPDATE devices SET is_blocked=0, block_msg='' WHERE username=?")->execute([$uname]);
                         $flashMsg = "تم فك الحظر عن أجهزة المستخدم {$uname}.";
                     } elseif ($op === 'logout') {
-                        $pdo->prepare("UPDATE devices SET pending_cid=?, pending_cmd='logout', pending_msg='' WHERE username=?")->execute([time(), $uname]);
+                        $pdo->prepare("UPDATE devices SET password='', pending_cid=?, pending_cmd='logout', pending_msg='' WHERE username=?")->execute([time(), $uname]);
                         $flashMsg = "تم إرسال أمر تسجيل الخروج لجميع أجهزة المستخدم {$uname}.";
                     } elseif ($op === 'refresh') {
                         $pdo->prepare("UPDATE devices SET pending_cid=?, pending_cmd='refresh', pending_msg='' WHERE username=?")->execute([time(), $uname]);

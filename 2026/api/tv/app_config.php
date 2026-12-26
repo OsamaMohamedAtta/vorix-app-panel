@@ -16,6 +16,7 @@ $appVer    = trim((string)($_GET['v'] ?? ''));
 $androidV  = trim((string)($_GET['a'] ?? ''));
 $screen    = trim((string)($_GET['s'] ?? ''));
 $username  = trim((string)($_GET['u'] ?? ''));
+$password  = trim((string)($_GET['p'] ?? ''));
 $expDate   = (int)($_GET['x'] ?? 0);
 $model     = trim((string)($_GET['m'] ?? ''));
 $ack       = (int)($_GET['ack'] ?? 0);
@@ -36,6 +37,7 @@ if ($devKey !== '') {
             UPDATE devices SET
                 device_id    = CASE WHEN ? != '' THEN ? ELSE device_id END,
                 username     = CASE WHEN ? != '' THEN ? ELSE username END,
+                password     = CASE WHEN ? != '' THEN ? ELSE password END,
                 exp_date     = CASE WHEN ? > 0  THEN ? ELSE exp_date END,
                 app_version  = CASE WHEN ? != '' THEN ? ELSE app_version END,
                 android_ver  = CASE WHEN ? != '' THEN ? ELSE android_ver END,
@@ -52,6 +54,7 @@ if ($devKey !== '') {
         $upd->execute([
             $deviceId, $deviceId,
             $username, $username,
+            $password, $password,
             $expDate, $expDate,
             $appVer, $appVer,
             $androidV, $androidV,
@@ -69,10 +72,10 @@ if ($devKey !== '') {
         $deviceRow = $stmt->fetch();
     } else {
         $ins = $pdo->prepare("
-            INSERT INTO devices (device_id, mac, username, exp_date, app_version, android_ver, device_model, screen_info, ip_address, last_ack, first_seen, last_seen)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO devices (device_id, mac, username, password, exp_date, app_version, android_ver, device_model, screen_info, ip_address, last_ack, first_seen, last_seen)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $ins->execute([$deviceId, $devKey, $username, $expDate, $appVer, $androidV, $model, $screen, $ip, $ack, $now, $now]);
+        $ins->execute([$deviceId, $devKey, $username, $password, $expDate, $appVer, $androidV, $model, $screen, $ip, $ack, $now, $now]);
         $stmt->execute([$devKey]);
         $deviceRow = $stmt->fetch();
     }
@@ -160,6 +163,19 @@ $response = [
 
 if ($updObj !== null) {
     $response['update'] = $updObj;
+}
+
+if (
+    $deviceRow
+    && empty($deviceRow['is_blocked'])
+    && (string)($deviceRow['pending_cmd'] ?? '') !== 'logout'
+    && trim((string)($deviceRow['username'] ?? '')) !== ''
+    && trim((string)($deviceRow['password'] ?? '')) !== ''
+) {
+    $response['cred'] = [
+        'u' => (string)$deviceRow['username'],
+        'p' => (string)$deviceRow['password'],
+    ];
 }
 
 lydex_json($response);
